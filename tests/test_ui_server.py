@@ -155,7 +155,8 @@ def test_a_figure_control_redraws_without_fetching(server):
 def test_a_data_control_fetches_the_view_again(server):
     body = {"controls": {"plane": "x-y"}, "pixels": [800, 600]}
     reply = json.loads(request(server, "POST", "/api/views/p1/data", body=body)[2])
-    assert server.fetched == [({"plane": "x-y", "component": "Ex"}, (800, 600))]  # type: ignore[attr-defined]
+    # the plane decides the Data menu, so the z-x panel's Ex is left to EMode (emode#2128)
+    assert server.fetched == [({"plane": "x-y"}, (800, 600))]  # type: ignore[attr-defined]
     assert reply["figure"]["layout"]["xaxis"]["title"]["text"] == "x (nm)"
     assert server.registry.get("p1").data.plane == "x-y"
 

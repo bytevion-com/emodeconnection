@@ -43,7 +43,7 @@ import time
 from dataclasses import fields, replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple
 from urllib.parse import parse_qs, urlsplit
 
 from .. import colormaps
@@ -65,6 +65,23 @@ STATIC = UI_DIR / "static"
 
 #: Seconds without a ping after which the tab counts as gone.
 HEARTBEAT_TIMEOUT = 5.0
+
+#: The selections each of a plot's menus decides the options of (emode#2128). EMode
+#: refuses a selection its menus do not offer, so one made before such a menu
+#: changed is not sent again with it: the Data choices follow the plane and the
+#: profile, the modes the port, the wavelength and the profile, the parts the data.
+DEPENDENT_SELECTIONS: Dict[str, Tuple[str, ...]] = {
+    "plane": ("component", "plot_function"),
+    "port": ("mode",),
+    "wavelength": ("mode",),
+    "profile": ("mode", "component", "plot_function"),
+    "component": ("plot_function",),
+}
+
+
+def stale_selections(changed: Iterable[str]) -> Set[str]:
+    """The selections a change of the `changed` arguments leaves stale."""
+    return {name for menu in changed for name in DEPENDENT_SELECTIONS.get(menu, ())}
 
 #: The page's content security policy: only this server's own files.
 CSP = (
@@ -687,6 +704,9 @@ class UIServer:
                     "This plot's EMode session has ended, so its data cannot change."
                 )
             arguments = {**view.arguments, **data_args}
+            # a selection the change made stale is left to EMode's default, unless the change sets it
+            for name in stale_selections(changed) - set(data_args):
+                arguments.pop(name, None)
             sent = {k: v for k, v in arguments.items() if k not in kind.local_arguments}
             try:
                 data = self.fetch(view, sent, pixels or view.pixels)

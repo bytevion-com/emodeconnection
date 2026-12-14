@@ -267,3 +267,40 @@ def test_an_object_array_from_an_older_emode_is_still_read_as_none() -> None:
     # An EMode before this codec encoded an object array's pointers, which mean
     # nothing here. The client has always read that as None.
     assert obj_hook({"__ndarray__": "AAAA", "dtype": "object", "shape": [1]}) is None
+
+
+# The caller's own data (emode-photonix/emode#2086)
+
+
+@pytest.mark.parametrize("ndarray", [True, False])
+def test_serialize_leaves_the_callers_dict_as_it_was(ndarray: bool) -> None:
+    w, arr = np.float64(0.5), np.arange(2)
+    opts = {"w": w, "arr": arr}
+    serialize(opts, ndarray=ndarray)
+    assert opts["w"] is w and opts["arr"] is arr
+
+
+@pytest.mark.parametrize("ndarray", [True, False])
+def test_serialize_leaves_a_nested_dict_as_it_was(ndarray: bool) -> None:
+    w, arr = np.float64(0.5), np.arange(2)
+    user = {"opts": {"w": w, "arr": arr}}
+    inner = user["opts"]
+    serialize(user, ndarray=ndarray)
+    assert user["opts"] is inner
+    assert inner["w"] is w and inner["arr"] is arr
+    assert list(inner["arr"] * 2) == [0, 2]
+
+
+def test_serialize_leaves_a_dict_inside_a_list_as_it_was() -> None:
+    a = np.int64(1)
+    data = {"xs": [{"a": a}]}
+    inner = data["xs"][0]
+    serialize(data, ndarray=False)
+    assert data["xs"][0] is inner and inner["a"] is a
+
+
+def test_serialize_returns_a_new_dict_with_the_wire_values() -> None:
+    data = {"opts": {"w": np.float64(0.5), "arr": np.arange(2)}}
+    wire = serialize(data, ndarray=False)
+    assert wire is not data and wire["opts"] is not data["opts"]
+    assert json.loads(json.dumps(wire)) == {"opts": {"w": 0.5, "arr": [0, 1]}}

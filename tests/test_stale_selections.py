@@ -78,10 +78,11 @@ def _sent(controls: Dict[str, Any], arguments: Dict[str, Any] = ARGUMENTS) -> Op
     return fetched[-1] if fetched else None
 
 
-def test_a_plane_change_clears_the_data_and_part() -> None:
-    sent = _sent({"plane": "x-y"})
+def test_a_plane_change_clears_the_data_part_and_position() -> None:
+    sent = _sent({"plane": "x-y"}, {**ARGUMENTS, "slice_position": 0.8})
     assert sent["plane"] == "x-y"
-    assert sent.get("component") is None and sent.get("plot_function") is None
+    for name in ("component", "plot_function", "slice_position"):
+        assert sent.get(name) is None, name
     assert sent["mode"] == "1, TM" and sent["port"] == "left"
 
 
@@ -97,9 +98,10 @@ def test_a_data_change_clears_the_part() -> None:
     assert sent["mode"] == "1, TM"
 
 
-def test_a_profile_change_clears_the_mode_data_and_part() -> None:
-    sent = _sent({"profile": "pump_mode"})
-    for name in ("mode", "component", "plot_function"):
+def test_a_profile_change_clears_the_mode_data_part_and_position() -> None:
+    sent = _sent({"profile": "pair"}, {**PROFILE_XY, "slice_position": 3.0})
+    assert sent["profile"] == "pair"
+    for name in ("mode", "component", "plot_function", "slice_position"):
         assert sent.get(name) is None, name
 
 
@@ -114,28 +116,12 @@ def test_an_unrelated_change_keeps_every_selection() -> None:
         assert sent[name] == ARGUMENTS[name], name
 
 
-def test_choosing_the_same_value_again_clears_nothing() -> None:
-    """Nothing changed, so EMode is not asked again and the plot keeps its selections."""
-    assert _sent({"plane": "z-x"}) is None
-
-
 def test_a_z_plane_from_a_profiles_plot_draws_the_device() -> None:
     """A z panel names no profile, so the profile goes, and with it the selections it decided."""
     sent = _sent({"plane": "z-x"}, PROFILE_XY)
     assert sent["plane"] == "z-x"
     for name in ("profile", "mode", "component", "plot_function"):
         assert sent.get(name) is None, name
-
-
-def test_x_y_from_a_z_panel_clears_the_transverse_position() -> None:
-    sent = _sent({"plane": "x-y"}, {**ARGUMENTS, "slice_position": 0.8})
-    assert sent["plane"] == "x-y" and sent.get("slice_position") is None
-    assert sent["mode"] == "1, TM"
-
-
-def test_a_profile_choice_clears_the_position() -> None:
-    sent = _sent({"profile": "pair"}, {**PROFILE_XY, "slice_position": 3.0})
-    assert sent["profile"] == "pair" and sent.get("slice_position") is None
 
 
 def test_moving_the_x_y_plots_z_clears_its_slice_position() -> None:

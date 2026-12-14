@@ -72,19 +72,19 @@ def test_the_profile_menu_lists_eme_and_the_profiles():
 
 
 @needs_jsc
-def test_choosing_eme_posts_the_device_on_the_x_y_plane_and_no_position():
+def test_choosing_eme_posts_the_device_on_the_x_y_plane():
     got = run_app(
         PROFILE_PLOT + 'profile.value = "EME"; profile.dispatch("change", {target: profile}); return changes;'
     )
-    assert got == [{"profile": "EME", "plane": "x-y", "slice_position": None}]
+    assert got == [{"profile": "EME", "plane": "x-y"}]
 
 
 @needs_jsc
-def test_choosing_a_profile_clears_the_position():
+def test_choosing_a_profile_sends_only_the_profile():
     got = run_app(
         PROFILE_PLOT + 'profile.value = "pair"; profile.dispatch("change", {target: profile}); return changes;'
     )
-    assert got == [{"profile": "pair", "slice_position": None}]
+    assert got == [{"profile": "pair"}]
 
 
 @needs_jsc
@@ -93,7 +93,7 @@ def test_the_device_x_y_plot_moves_its_cut_with_z_position_only():
         DEVICE_XY
         + 'range.value = "29"; range.dispatch("change", {target: range}); return {changes: changes, labels: labels};'
     )
-    assert got["changes"] == [{"z_position": 29, "slice_position": None}]
+    assert got["changes"] == [{"z_position": 29}]
     assert not any(label.startswith("Cut") for label in got["labels"]), (
         "the x-y plot is the cut: its z is not labeled as a cut of it"
     )
@@ -168,11 +168,12 @@ def test_choosing_eme_on_a_mode_plot_draws_the_device_x_y_plane():
     assert fetched[-1].get("slice_position") is None
 
 
-def test_no_profile_choice_sends_a_number_for_slice_position():
+def test_no_profile_choice_sends_a_slice_position():
     # the static form of the rule, for the platforms without osascript
     from pathlib import Path
 
     js = (Path(__file__).resolve().parents[1] / "emode" / "ui" / "static" / "app.js").read_text()
     start = js.index('select("Profile"')
     handler = js[start : js.index("box.append(", start)]
-    assert "slice_position: 0" not in handler and "slice_position: null" in handler
+    # the server clears the position a profile choice leaves stale (test_stale_selections.py)
+    assert "slice_position" not in handler

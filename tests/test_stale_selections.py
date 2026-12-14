@@ -17,8 +17,14 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import pytest
 
-from emode.ui.figure import PlotOptions
-from emode.ui.server import UIServer, stale_selections
+from emode.ui.figure import DATA_ARGUMENTS, PlotOptions
+from emode.ui.server import (
+    DEPENDENT_SELECTIONS,
+    X_Y_DEPENDENT_SELECTIONS,
+    Z_PANEL_DEPENDENT_SELECTIONS,
+    UIServer,
+    stale_selections,
+)
 from emode.ui.views import ViewRegistry
 
 from plot_fixtures import zx_view
@@ -34,10 +40,19 @@ ARGUMENTS = {
     "profile": None,
 }
 
+#: A solved profile's x-y plot, as the Profile menu leaves it.
+PROFILE_XY = {
+    "plane": "x-y",
+    "profile": "single",
+    "component": "Ex",
+    "plot_function": "abs",
+    "mode": "1, TM",
+}
 
-def _server() -> Tuple[UIServer, List[Dict[str, Any]]]:
+
+def _server(arguments: Dict[str, Any]) -> Tuple[UIServer, List[Dict[str, Any]]]:
     registry = ViewRegistry()
-    registry.add(zx_view(), dict(ARGUMENTS), PlotOptions(), (1200, 750))
+    registry.add(zx_view(), dict(arguments), PlotOptions(), (1200, 750))
     fetched: List[Dict[str, Any]] = []
 
     def fetch(view: Any, args: Dict[str, Any], pixels: Tuple[int, int]) -> Any:
@@ -47,9 +62,9 @@ def _server() -> Tuple[UIServer, List[Dict[str, Any]]]:
     return UIServer(registry, fetch).start(), fetched
 
 
-def _sent(controls: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+def _sent(controls: Dict[str, Any], arguments: Dict[str, Any] = ARGUMENTS) -> Optional[Dict[str, Any]]:
     """What EMode is asked for when the tab posts `controls` to the plot, None when nothing is."""
-    server, fetched = _server()
+    server, fetched = _server(arguments)
     try:
         conn = http.client.HTTPConnection("127.0.0.1", server.port, timeout=10)
         body = json.dumps({"controls": controls, "pixels": [1200, 750]}).encode()
@@ -104,17 +119,43 @@ def test_choosing_the_same_value_again_clears_nothing() -> None:
     assert _sent({"plane": "z-x"}) is None
 
 
-@pytest.mark.parametrize(
-    "changed, cleared",
-    [
-        ({"plane"}, {"component", "plot_function"}),
-        ({"port"}, {"mode"}),
-        ({"wavelength"}, {"mode"}),
-        ({"profile"}, {"mode", "component", "plot_function"}),
-        ({"component"}, {"plot_function"}),
-        ({"normalization"}, set()),
-        ({"plane", "port"}, {"component", "plot_function", "mode"}),
-    ],
-)
-def test_stale_selections(changed: set, cleared: set) -> None:
-    assert stale_selections(changed) == cleared
+def test_a_z_plane_from_a_profiles_plot_draws_the_device() -> None:
+    """A z panel names no profile, so the profile goes, and with it the selections it decided."""
+    sent = _sent({"plane": "z-x"}, PROFILE_XY)
+    assert sent["plane"] == "z-x"
+    for name in ("profile", "mode", "component", "plot_function"):
+        assert sent.get(name) is None, name
+
+
+def test_x_y_from_a_z_panel_clears_the_transverse_position() -> None:
+    sent = _sent({"plane": "x-y"}, {**ARGUMENTS, "slice_position": 0.8})
+    assert sent["plane"] == "x-y" and sent.get("slice_position") is None
+    assert sent["mode"] == "1, TM"
+
+
+def test_a_profile_choice_clears_the_position() -> None:
+    sent = _sent({"profile": "pair"}, {**PROFILE_XY, "slice_position": 3.0})
+    assert sent["profile"] == "pair" and sent.get("slice_position") is None
+
+
+def test_moving_the_x_y_plots_z_clears_its_slice_position() -> None:
+    """The x-y plane's z is `z_position`, which a stale `slice_position` would override."""
+    device_xy = {"plane": "x-y", "component": "Ex", "slice_position": 3.0, "z_position": 1.0}
+    sent = _sent({"z_position": 29}, device_xy)
+    assert sent["z_position"] == 29 and sent.get("slice_position") is None
+
+
+def test_moving_a_z_panels_cut_keeps_its_transverse_position() -> None:
+    sent = _sent({"z_position": 29}, {**ARGUMENTS, "slice_position": 0.8, "z_position": 1.0})
+    assert sent["z_position"] == 29 and sent["slice_position"] == 0.8
+
+
+def test_two_changes_clear_what_either_decides() -> None:
+    stale = stale_selections({"plane", "port"}, {**ARGUMENTS, "plane": "x-y", "port": "right"}, {"plane", "port"})
+    assert stale == {"component", "plot_function", "slice_position", "mode"}
+
+
+def test_every_selection_named_is_an_argument_emode_takes() -> None:
+    tables = (DEPENDENT_SELECTIONS, Z_PANEL_DEPENDENT_SELECTIONS, X_Y_DEPENDENT_SELECTIONS)
+    named = {name for table in tables for menu, names in table.items() for name in (menu, *names)}
+    assert named <= set(DATA_ARGUMENTS), named - set(DATA_ARGUMENTS)

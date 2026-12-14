@@ -63,15 +63,15 @@ def test_the_fdm_profile_without_eme_still_shows_its_x_y_slice():
 
 
 @needs_jsc
-def test_a_z_plane_from_a_profiles_plot_draws_the_device():
+def test_a_z_plane_from_a_profiles_plot_sends_only_the_plane():
     got = run_app(PROFILE + 'return pick("z-x");')
-    assert got == [{"plane": "z-x", "profile": None, "slice_position": None}]
+    assert got == [{"plane": "z-x"}]
 
 
 @needs_jsc
-def test_x_y_from_a_z_panel_clears_the_transverse_position():
+def test_x_y_from_a_z_panel_sends_only_the_plane():
     got = run_app(DEVICE_ZX + 'return pick("x-y");')
-    assert got == [{"plane": "x-y", "slice_position": None}]
+    assert got == [{"plane": "x-y"}]
 
 
 @needs_jsc

@@ -16,10 +16,11 @@ import threading
 import time
 from typing import Any, Dict, Optional, Tuple
 
+import numpy as np
 import pytest
 
 from emode.ui.figure import PlotOptions
-from emode.ui.server import UIServer
+from emode.ui.server import UIServer, _json_default
 from emode.ui.views import ViewRegistry
 
 from plot_fixtures import xy_view, zx_view
@@ -460,3 +461,22 @@ def test_the_contours_control_reports_what_is_drawn_and_toggles_it():
 def test_a_z_panel_reports_contours_off_by_default(server):
     reply = json.loads(request(server, "POST", "/api/views/p1/data", body={"controls": {}})[2])
     assert reply["controls"]["contours"] is False and not _contour_traces(reply)
+
+
+# ------------------------------------------------------------------ the JSON it sends
+
+
+@pytest.mark.parametrize(
+    "value, plain",
+    [(np.bool_(True), True), (np.str_("TE"), "TE"), (np.float32(0.25), 0.25)],
+    ids=lambda v: type(v).__name__,
+)
+def test_the_ui_json_follows_the_wire_codec(value, plain):
+    # One rule for the UI and the solver socket: `codec.encode_value`.
+    back = json.loads(json.dumps({"x": value}, default=_json_default))["x"]
+    assert back == plain and type(back) is type(plain)
+
+
+def test_the_ui_json_refuses_a_set():
+    with pytest.raises(TypeError, match="set"):
+        json.dumps({"x": {1, 2}}, default=_json_default)

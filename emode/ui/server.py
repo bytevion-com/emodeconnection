@@ -46,9 +46,8 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 from urllib.parse import parse_qs, urlsplit
 
-import numpy as np
-
 from .. import colormaps
+from ..codec import encode_value
 from ..types import EModeError
 from .figure import PLOT_RATIO, PlotOptions, compose, effective_contours, figure_aspect
 from .gds import LOCAL_ARGUMENTS as GDS_ARGUMENTS
@@ -1178,13 +1177,8 @@ def _options_dict(options: PlotOptions) -> Dict[str, Any]:
 
 
 def _json_default(value: Any) -> Any:
-    if isinstance(value, np.ndarray):
-        return value.tolist()
-    if isinstance(value, (np.floating, np.integer)):
-        return value.item()
-    if isinstance(value, tuple):
-        return list(value)
-    raise TypeError(f"{type(value).__name__} is not JSON serializable")
+    """`json.dumps`'s `default` for the page: the solver socket's rule, in its list form."""
+    return encode_value(value, ndarray=False)
 
 
 class _Handler(BaseHTTPRequestHandler):

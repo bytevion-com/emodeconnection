@@ -182,12 +182,13 @@ checkout. Add a solver release's record there when it ships.
 
 - **`emode.py`** — the `EMode` class the user talks to; wraps every `EM_*` call.
 - **`emodeclient.py`** — socket transport, `recv`, `obj_hook`, `reconstruct`.
+- **`codec.py`** — the one definition of what crosses the wire, which the solver imports too: NumPy scalars, complex values and `__ndarray__` arrays. A value the wire cannot carry (a set included, whose order is not stable) raises `WireTypeError`, an `EModeError` that is also a `TypeError`, and a malformed array raises `EModeError`.
 - **`compat.py`** — the first EMode release that reads each wire type and field added
   after 1.0.6, and the check that refuses a call an older EMode cannot read.
 - **`types.py`** — `@register_type`, `__data_type__`, `wire_dump` and `from_wire`, the key-preserving result
   mappings (`WavelengthDict` keyed by wavelength, `Confinement` keyed by shape and mode
   index, `ModeDict` keyed by mode index), and the user-facing exception hierarchy (`EModeError`, `ArgumentError`, `ShapeError`, `FileError`, `LicenseError`,
-  `EPHKeyError`, `NameError`). All EMode errors reach the user as one of these.
+  `EPHKeyError`, `NameError`, `WireTypeError`). All EMode errors reach the user as one of these.
 - **`port.py`** — `Port`, `Bounds`, `JunctionOverride`, `make_angled_facet_port`.
 - **`nonlinear.py`** — chi(2) process wire types (`SHGProcess`, `SFGProcess`,
   `DFGProcess`) and their solver settings.

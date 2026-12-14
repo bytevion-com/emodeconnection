@@ -24,7 +24,13 @@ def obj_hook(dct: dict) -> Any:
     if "__ndarray__" in dct:
         if dct.get("dtype") == "object":
             # An EMode before the shared codec encoded an object array's
-            # pointers, which mean nothing here.
+            # pointers, which mean nothing here. None keeps the rest of the
+            # reply, and the warning says why this value is missing.
+            logger.warning(
+                "EMode sent a value this client cannot read (an array of objects, which "
+                "this EMode version does not encode), so it reads as None. To get it, "
+                "update EMode."
+            )
             return None
         return decode_ndarray(dct)
     return dct

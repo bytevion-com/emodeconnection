@@ -27,6 +27,19 @@ import numpy as np
 from pydantic.fields import FieldInfo
 
 from .codec import encode_value
+# Re-exported: callers and EMode import these from here.
+from .errors import (  # noqa: F401
+    ArgumentError,
+    EModeError,
+    EPHKeyError,
+    FileError,
+    LicenseError,
+    LicenseType,
+    NameError,
+    NotImplementedError,
+    ShapeError,
+    WireTypeError,
+)
 
 logger = getLogger(__name__)
 
@@ -41,9 +54,8 @@ def serialize(data: Any, *, ndarray: bool) -> Any:
     A value the wire cannot carry raises `WireTypeError`.
     """
     if isinstance(data, dict):
-        for key, value in data.items():
-            data[key] = serialize(value, ndarray=ndarray)
-        return data
+        # a new dict: the caller's own, an options argument say, keeps its values
+        return {key: serialize(value, ndarray=ndarray) for key, value in data.items()}
     elif isinstance(data, list):
         return [serialize(item, ndarray=ndarray) for item in data]
     elif isinstance(data, TaggedModel):
@@ -228,46 +240,24 @@ def register_type(cls: Type[T]) -> Type[T]:
     _TYPE_REGISTRY[name] = cls
     return cls
 
+# The errors live in `errors`, below `codec`, and are wire types all the same.
+# A pickle names a class by its module, so each still says `emode.types`, where
+# it was defined until #253, and a pickle stays loadable by an older client.
+for _moved in (
+    EModeError, WireTypeError, ArgumentError, EPHKeyError, FileError,
+    LicenseError, ShapeError, NameError, NotImplementedError,
+):
+    register_type(_moved)
+    _moved.__module__ = __name__
+LicenseType.__module__ = __name__
+del _moved
+
 def get_type(name: str) -> Type:
     try:
         return _TYPE_REGISTRY[name]
     except KeyError:
         raise KeyError(f"Unknown exception type: {name}")
 
-class LicenseType(Enum):
-    _2D = "2d"
-    _3D = "3d"
-    default = "default"
-    # The time-limited session of the "Try EMode now" notebook. EMode grants
-    # it to a demo account whichever type was asked for.
-    demo = "demo"
-
-    def to_dict(self):
-        return {"__type__": "LicenseType", "value": self.value}
-
-    def __str__(self):
-        return self.value
-
-    @classmethod
-    def coerce(cls, value: Any) -> Optional["LicenseType"]:
-        """A LicenseType from whichever form of one turned up.
-
-        The server holds live members; the wire carries `to_dict()`'s
-        `{"__type__": "LicenseType", "value": ...}`, and `reconstruct` does not
-        rebuild it -- it only knows the `__data_type__` tag -- so the client
-        side sees that dict. Normalizing at the one place a license type
-        enters means holders have a single declared type to reason about
-        rather than three: `LicenseError.__str__` had a branch for each and
-        got both of them wrong.
-        """
-        if value is None or isinstance(value, cls):
-            return value
-        if isinstance(value, dict):
-            value = value.get("value")
-        try:
-            return cls(value)
-        except ValueError:
-            return None
 
 TensorType = Union[float, list[float], list[list[float]]]
 DTensorType = Union[list[list[float]]]
@@ -752,133 +742,3 @@ def reconstruct(data: Any) -> Any:
     if isinstance(data, list):
         return [reconstruct(item) for item in data]
     return data
-
-@register_type
-class EModeError(Exception):
-    def __init__(self, msg: str = '', *args, **kwargs):
-        super().__init__(msg, *args, **kwargs)
-        self._custom_fields = []
-        self.msg = msg
-
-    def __setattr__(self, name: str, value: Any) -> None:
-        if name != "_custom_fields":
-            self._custom_fields.append(name)
-        return super().__setattr__(name, value)
-
-    def to_dict(self) -> dict:
-        d: dict[str, Any] = {
-            "__data_type__": self.__class__.__name__,
-        }
-        for f in self._custom_fields:
-            d[f] = getattr(self, f, None)
-
-        return d
-
-@register_type
-class WireTypeError(EModeError, TypeError):
-    """A value the wire cannot carry (`codec.encode_value`).
-
-    An `EModeError`, so the solver sends it back instead of dropping the reply,
-    and a `TypeError`, as `json.dumps` raises for a value it cannot encode.
-    """
-
-    def __init__(self, msg: str):
-        super().__init__(msg)
-        self.msg = msg
-
-    def __str__(self):
-        return f"WireTypeError: {self.msg}"
-
-@register_type
-class ArgumentError(EModeError):
-    def __init__(self, msg: str, function: Optional[str], argument: Optional[str]):
-        super().__init__(msg)
-        self.msg = msg
-        self.function = function
-        self.argument = argument
-
-    def __str__(self):
-        return f'ArgumentError: the argument: ({self.argument}) to function: ({self.function}) had error: "{self.msg}"'
-
-@register_type
-class EPHKeyError(EModeError):
-    def __init__(self, msg: str, filename: str, key: str):
-        super().__init__(msg)
-        self.msg = msg
-        self.filename = filename
-        self.key = key
-
-    def __str__(self):
-        return f'EPHKeyError: the key: ({self.key}) doesn\'t exist in the file: ({self.filename}), "{self.msg}"'
-
-@register_type
-class FileError(EModeError):
-    def __init__(self, msg: str, filename: str):
-        super().__init__(msg)
-        self.msg = msg
-        self.filename = filename
-
-    def __str__(self):
-        return f'FileError: the file: "{self.filename}" had error: "{self.msg}"'
-
-@register_type
-class LicenseError(EModeError):
-    """A license or sign-in refusal.
-
-    ``code`` says which, when EMode sends one: ``'login_required'`` (sign in
-    first, the session stays open for the account page) or ``'refused'`` (the
-    license manager refused the checkout for another reason). An EMode before
-    1.0.9 sends none, and it is None.
-    """
-
-    def __init__(self, msg: str, license_type: Any, code: str | None = None):
-        # Coerced here, so `self.license_type` is a LicenseType (or None) no
-        # matter which side built this error -- the server passes a live
-        # member, `reconstruct` passes the wire dict.
-        license_type = LicenseType.coerce(license_type)
-        super().__init__(msg, license_type)
-        self.msg = msg
-        self.license_type = license_type
-        self.code = code
-
-    def __str__(self):
-        if self.license_type is None:
-            # A session refused at launch has no current license to name.
-            return f'LicenseError: {self.msg}'
-        if self.license_type is LicenseType._3D:
-            emLicense = 'EMode3D'
-        elif self.license_type is LicenseType.demo:
-            emLicense = 'EModeDEMO'
-        else:
-            emLicense = 'EMode2D'
-        return f'LicenseError: current license: "{emLicense}", error msg: "{self.msg}"'
-
-@register_type
-class ShapeError(EModeError):
-    def __init__(self, msg: str, shape_name: str):
-        super().__init__(msg)
-        self.msg = msg
-        self.shape_name = shape_name
-
-    def __str__(self):
-        return f'ShapeError: error: "{self.msg}" with shape: {self.shape_name}'
-
-@register_type
-class NameError(EModeError):
-    def __init__(self, msg: str, type: str, name: str):
-        super().__init__(msg)
-        self.msg = msg
-        self.type = type
-        self.name = name
-
-    def __str__(self):
-        return f'NameError: error: "{self.msg}" for type: {self.type} and name: {self.name}'
-
-@register_type
-class NotImplementedError(EModeError):
-    def __init__(self, msg: str):
-        super().__init__(msg)
-        self.msg = msg
-
-    def __str__(self):
-        return f"NotImplementedError: {self.msg}"

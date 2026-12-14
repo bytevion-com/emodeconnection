@@ -13,15 +13,15 @@ from pathlib import Path
 
 import pytest
 
-import emode.types
 from emode import errors
+from emode import types as wire_types
 from emode.types import _TYPE_REGISTRY, reconstruct
 
 NAMES = [
     "EModeError", "WireTypeError", "ArgumentError", "EPHKeyError", "FileError",
     "LicenseError", "ShapeError", "NameError", "NotImplementedError",
 ]
-PACKAGE = Path(emode.types.__file__).parent
+PACKAGE = Path(wire_types.__file__).parent
 
 
 def test_the_codec_loads_without_types() -> None:
@@ -40,12 +40,12 @@ def test_the_codec_loads_without_types() -> None:
 @pytest.mark.parametrize("name", NAMES)
 def test_each_error_is_one_class_under_every_import_path(name: str) -> None:
     cls = getattr(errors, name)
-    assert getattr(emode.types, name) is cls
+    assert getattr(wire_types, name) is cls
     assert _TYPE_REGISTRY[name] is cls
 
 
 def test_license_type_moved_with_license_error() -> None:
-    assert emode.types.LicenseType is errors.LicenseType
+    assert wire_types.LicenseType is errors.LicenseType
 
 
 @pytest.mark.parametrize(
@@ -61,3 +61,9 @@ def test_an_error_a_reply_carries_is_rebuilt_as_its_class(error: errors.EModeErr
     rebuilt = reconstruct(error.to_dict())
     assert type(rebuilt) is type(error)
     assert str(rebuilt) == str(error)
+
+
+@pytest.mark.parametrize("name", [*NAMES, "LicenseType"])
+def test_a_pickle_still_names_emode_types(name: str) -> None:
+    # A client older than the move has no `emode.errors` to unpickle from.
+    assert getattr(errors, name).__module__ == "emode.types"

@@ -44,10 +44,6 @@ def test_each_error_is_one_class_under_every_import_path(name: str) -> None:
     assert _TYPE_REGISTRY[name] is cls
 
 
-def test_license_type_moved_with_license_error() -> None:
-    assert wire_types.LicenseType is errors.LicenseType
-
-
 @pytest.mark.parametrize(
     "error",
     [

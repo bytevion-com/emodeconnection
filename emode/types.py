@@ -9,7 +9,6 @@ if sys.version_info >= (3, 10):
 else:
     UnionType = None
 
-from enum import Enum
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -26,6 +25,7 @@ import math
 import numpy as np
 from pydantic.fields import FieldInfo
 
+from . import errors
 from .codec import encode_value
 # Re-exported: callers and EMode import these from here.
 from .errors import (  # noqa: F401
@@ -243,14 +243,14 @@ def register_type(cls: Type[T]) -> Type[T]:
 # The errors live in `errors`, below `codec`, and are wire types all the same.
 # A pickle names a class by its module, so each still says `emode.types`, where
 # it was defined until #253, and a pickle stays loadable by an older client.
-for _moved in (
-    EModeError, WireTypeError, ArgumentError, EPHKeyError, FileError,
-    LicenseError, ShapeError, NameError, NotImplementedError,
-):
-    register_type(_moved)
+# `errors.__all__` is the one list of them, so a new error is registered by
+# being defined there.
+for _name in errors.__all__:
+    _moved = getattr(errors, _name)
+    if isinstance(_moved, type) and issubclass(_moved, EModeError):
+        register_type(_moved)
     _moved.__module__ = __name__
-LicenseType.__module__ = __name__
-del _moved
+del _name, _moved
 
 def get_type(name: str) -> Type:
     try:

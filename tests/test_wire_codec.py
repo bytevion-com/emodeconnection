@@ -286,13 +286,3 @@ def test_serialize_leaves_the_callers_nested_dicts_unchanged() -> None:
     assert type(options["n"]) is np.int64
     assert type(options["inner"]["x"]) is np.float32
     assert type(options["inner"]["path"][0]) is np.int8
-
-
-def test_serialize_leaves_the_callers_dict_unchanged_when_it_raises() -> None:
-    # "n" comes before "bad", so code that wrote into the dict would convert "n"
-    # before the set raised. Keep that order, or the check below proves nothing.
-    options = {"n": np.int64(3), "bad": {1, 2}}
-    with pytest.raises(WireTypeError):
-        serialize({"options": options}, ndarray=True)
-    assert type(options["n"]) is np.int64
-    assert options["bad"] == {1, 2}

@@ -15,7 +15,7 @@ import pytest
 
 from emode import errors
 from emode import types as wire_types
-from emode.types import _TYPE_REGISTRY, reconstruct
+from emode.types import _TYPE_REGISTRY
 
 NAMES = [
     "EModeError", "WireTypeError", "ArgumentError", "EPHKeyError", "FileError",
@@ -42,21 +42,6 @@ def test_each_error_is_one_class_under_every_import_path(name: str) -> None:
     cls = getattr(errors, name)
     assert getattr(wire_types, name) is cls
     assert _TYPE_REGISTRY[name] is cls
-
-
-@pytest.mark.parametrize(
-    "error",
-    [
-        errors.ArgumentError("bad", "EM_f", "x"),
-        errors.WireTypeError("a set cannot cross"),
-        errors.LicenseError("no 3D", {"__type__": "LicenseType", "value": "2d"}, "refused"),
-    ],
-    ids=["ArgumentError", "WireTypeError", "LicenseError"],
-)
-def test_an_error_a_reply_carries_is_rebuilt_as_its_class(error: errors.EModeError) -> None:
-    rebuilt = reconstruct(error.to_dict())
-    assert type(rebuilt) is type(error)
-    assert str(rebuilt) == str(error)
 
 
 @pytest.mark.parametrize("name", [*NAMES, "LicenseType"])

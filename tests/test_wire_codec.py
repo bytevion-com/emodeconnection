@@ -267,3 +267,16 @@ def test_an_object_array_from_an_older_emode_is_still_read_as_none() -> None:
     # An EMode before this codec encoded an object array's pointers, which mean
     # nothing here. The client has always read that as None.
     assert obj_hook({"__ndarray__": "AAAA", "dtype": "object", "shape": [1]}) is None
+
+
+
+# The caller's own data (emode-photonix/emode#2086)
+
+
+def test_serialize_leaves_the_callers_nested_dict_as_it_was() -> None:
+    w, arr = np.float64(0.5), np.arange(2)
+    user = {"opts": {"w": w, "arr": arr}}
+    inner = user["opts"]
+    serialize(user, ndarray=False)
+    assert user["opts"] is inner
+    assert inner["w"] is w and inner["arr"] is arr

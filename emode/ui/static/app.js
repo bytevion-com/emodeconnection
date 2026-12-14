@@ -1681,26 +1681,22 @@ function buildPlotControls(box, reply) {
       openView(v);
     }));
   }
-  // the Slice menu: the planes, never the schematic, which is the View menu's (emode#1728). A
-  // plane change clears the position (a z on x-y, a transverse position on a z panel), and a z
-  // plane chosen from a profile's x-y plot names no profile, so EMode draws the device
+  // the Slice menu: the planes, never the schematic, which is the View menu's (emode#1728). The
+  // server clears what a plane change leaves stale: the position, and on a z plane the profile,
+  // so EMode draws the device (DEPENDENT_SELECTIONS, emode#2128)
   const planes = (m.planes || []).filter((p) => p !== "schematic");
-  if (planes.length) {
-    box.append(select("Slice", planes, sel.plane, (v) => change(v === "x-y"
-      ? { plane: v, slice_position: null }
-      : { plane: v, profile: null, slice_position: null })));
-  }
+  if (planes.length) box.append(select("Slice", planes, sel.plane, (v) => change({ plane: v })));
   if (m.ports && m.ports.length) box.append(select("Port", m.ports, sel.port, (v) => change({ port: v })));
   if (m.sections && m.sections.length) {
     box.append(select("Section", m.sections, sel.section || "all", (v) => change({ section: v === "all" ? null : v })));
   }
   if (m.profiles && m.profiles.length) {
-    // EME is the device, drawn on the x-y plane at its cut. No position goes with a choice:
-    // the plot's own arguments may name no plane, and EMode's default z-x plane would read
-    // a number as a y (#179).
+    // EME is the device, drawn on the x-y plane at its cut. The server clears the position a
+    // choice leaves stale: the plot's own arguments may name no plane, and EMode's default z-x
+    // plane would read a number as a y (#179).
     box.append(select("Profile", m.profiles, sel.profile, (v) => change(v === "EME"
-      ? { profile: v, plane: "x-y", slice_position: null }
-      : { profile: v, slice_position: null })));
+      ? { profile: v, plane: "x-y" }
+      : { profile: v })));
   }
   if (m.modes && m.modes.length) box.append(select("Mode", m.modes, sel.mode, (v) => change({ mode: v })));
   if (m.slider) {
@@ -1711,10 +1707,10 @@ function buildPlotControls(box, reply) {
   }
   if (m.position) {
     // the z of the x-y cut: marked on a z panel and drawn below it (emode#1625, #180), and the
-    // device's own x-y plane's z, where a stale slice_position must not override it
+    // device's own x-y plane's z, where the server clears a stale slice_position
     const xy = sel.plane === "x-y";
     const name = m.position.label.replace(":", "") + " (" + m.position.unit + ")";
-    const move = (z) => change(xy ? { z_position: z, slice_position: null } : { z_position: z });
+    const move = (z) => change({ z_position: z });
     const post = (v) => {
       const z = parseFloat(v);
       if (Number.isFinite(z)) move(z);

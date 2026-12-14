@@ -43,7 +43,7 @@ import time
 from dataclasses import fields, replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Set, Tuple
 from urllib.parse import parse_qs, urlsplit
 
 from .. import colormaps
@@ -66,22 +66,49 @@ STATIC = UI_DIR / "static"
 #: Seconds without a ping after which the tab counts as gone.
 HEARTBEAT_TIMEOUT = 5.0
 
-#: The selections each of a plot's menus decides the options of (emode#2128). EMode
-#: refuses a selection its menus do not offer, so one made before such a menu
-#: changed is not sent again with it: the Data choices follow the plane and the
-#: profile, the modes the port, the wavelength and the profile, the parts the data.
+#: The selections each of a plot's menus decides (emode#2128). EMode refuses a
+#: selection its menus do not offer, so one made before such a menu changed is not
+#: sent again with it: the Data choices follow the plane and the profile, the modes
+#: the port, the wavelength and the profile, the parts the data. A position belongs
+#: to the plane or the profile it was chosen on.
 DEPENDENT_SELECTIONS: Dict[str, Tuple[str, ...]] = {
-    "plane": ("component", "plot_function"),
+    "plane": ("component", "plot_function", "slice_position"),
     "port": ("mode",),
     "wavelength": ("mode",),
-    "profile": ("mode", "component", "plot_function"),
+    "profile": ("mode", "component", "plot_function", "slice_position"),
     "component": ("plot_function",),
 }
 
+#: What a change also decides when the plot is then on a z panel: a z panel draws
+#: the device, so a plane change leaves a profile's x-y plot for the device.
+Z_PANEL_DEPENDENT_SELECTIONS: Dict[str, Tuple[str, ...]] = {"plane": ("profile",)}
 
-def stale_selections(changed: Iterable[str]) -> Set[str]:
-    """The selections a change of the `changed` arguments leaves stale."""
-    return {name for menu in changed for name in DEPENDENT_SELECTIONS.get(menu, ())}
+#: What a change also decides when the plot is then on the x-y plane: its z is
+#: `z_position`, which a `slice_position` from before would override.
+X_Y_DEPENDENT_SELECTIONS: Dict[str, Tuple[str, ...]] = {"z_position": ("slice_position",)}
+
+
+def stale_selections(changed: Iterable[str], arguments: Mapping[str, Any], given: Iterable[str]) -> Set[str]:
+    """The selections a change of the `changed` arguments leaves stale.
+
+    `arguments` are the plot's arguments with the change applied, and `given` the
+    ones the change sets, which are never stale. A stale selection that held a
+    value changes too, so the selections it decides are stale with it.
+    """
+    on_x_y = arguments.get("plane") == "x-y"
+    plane_table = X_Y_DEPENDENT_SELECTIONS if on_x_y else Z_PANEL_DEPENDENT_SELECTIONS
+    kept = set(given)
+    stale: Set[str] = set()
+    todo = list(changed)
+    while todo:
+        menu = todo.pop()
+        for name in DEPENDENT_SELECTIONS.get(menu, ()) + plane_table.get(menu, ()):
+            if name in kept or name in stale:
+                continue
+            stale.add(name)
+            if arguments.get(name) is not None:
+                todo.append(name)
+    return stale
 
 #: The page's content security policy: only this server's own files.
 CSP = (
@@ -705,7 +732,7 @@ class UIServer:
                 )
             arguments = {**view.arguments, **data_args}
             # a selection the change made stale is left to EMode's default, unless the change sets it
-            for name in stale_selections(changed) - set(data_args):
+            for name in stale_selections(changed, arguments, data_args):
                 arguments.pop(name, None)
             sent = {k: v for k, v in arguments.items() if k not in kind.local_arguments}
             try:

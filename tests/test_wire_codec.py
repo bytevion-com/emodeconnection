@@ -263,7 +263,34 @@ def test_a_malformed_array_in_a_reply_is_an_emode_error() -> None:
         json.loads(wire, object_hook=obj_hook)
 
 
-def test_an_object_array_from_an_older_emode_is_still_read_as_none() -> None:
+def test_an_object_array_from_an_older_emode_reads_as_none_and_says_to_update(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     # An EMode before this codec encoded an object array's pointers, which mean
-    # nothing here. The client has always read that as None.
-    assert obj_hook({"__ndarray__": "AAAA", "dtype": "object", "shape": [1]}) is None
+    # nothing here. The value still reads as None, so the rest of the reply is
+    # kept, but the user is told why and what to do (#248).
+    old = {"__ndarray__": "AAAA", "dtype": "object", "shape": [1]}
+    wire = json.dumps({"old": old, "new": codec.encode_ndarray(np.arange(3.0))})
+    with caplog.at_level("WARNING", logger="emode.emodeclient"):
+        reply = json.loads(wire, object_hook=obj_hook)
+    assert reply["old"] is None
+    np.testing.assert_array_equal(reply["new"], [0.0, 1.0, 2.0])
+    assert len(caplog.records) == 1
+    assert "update EMode" in caplog.records[0].getMessage()
+
+
+def test_serialize_leaves_the_callers_nested_dicts_unchanged() -> None:
+    options = {"n": np.int64(3), "inner": {"x": np.float32(0.5), "path": [np.int8(1)]}}
+    sent = serialize({"function": "EM_f", "options": options}, ndarray=True)
+    assert sent["options"] == {"n": 3, "inner": {"x": 0.5, "path": [1]}}
+    assert type(options["n"]) is np.int64
+    assert type(options["inner"]["x"]) is np.float32
+    assert type(options["inner"]["path"][0]) is np.int8
+
+
+def test_serialize_leaves_the_callers_dict_unchanged_when_it_raises() -> None:
+    options = {"n": np.int64(3), "bad": {1, 2}}
+    with pytest.raises(WireTypeError):
+        serialize({"options": options}, ndarray=True)
+    assert type(options["n"]) is np.int64
+    assert options["bad"] == {1, 2}

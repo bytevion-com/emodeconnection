@@ -11,9 +11,9 @@ None, lists and dicts as they are. Beyond those:
 - a tuple crosses as a list, a path as its string, and a string or
   object array as the list of its values
 
-Anything else raises `TypeError` rather than being sent as None, a set
-included: its order varies between processes, so the same value would not
-always serialize the same way. A malformed `__ndarray__` raises `EModeError`.
+Anything else raises `WireTypeError` (an `EModeError` and a `TypeError`)
+rather than being sent as None, a set included: its order varies between
+processes, so the same value would not always serialize the same way. A malformed `__ndarray__` raises `EModeError`.
 """
 
 from __future__ import annotations
@@ -112,16 +112,18 @@ def encode_value(value: Any, *, ndarray: bool) -> Any:
     of its squeezed values, and a complex value cannot go at all. The caller
     always says which, since it depends on the EMode at the other end.
 
-    Raises `TypeError` naming the type of a value the wire cannot carry.
+    Raises `WireTypeError` naming the type of a value the wire cannot carry.
     """
+    from .types import WireTypeError  # types imports this module
+
     if ndarray_form(value):
         array = np.asarray(value)
         if not carried(array.dtype):
-            raise TypeError(f"a {type(value).__name__} of {array.dtype} cannot cross the wire")
+            raise WireTypeError(f"a {type(value).__name__} of {array.dtype} cannot cross the wire")
         if ndarray:
             return encode_ndarray(array)
         if array.dtype.kind == "c":
-            raise TypeError("a complex value needs the __ndarray__ form")
+            raise WireTypeError("a complex value needs the __ndarray__ form")
         return np.squeeze(array).tolist()
     if isinstance(value, np.ndarray):
         return value.tolist()
@@ -130,11 +132,11 @@ def encode_value(value: Any, *, ndarray: bool) -> Any:
     if isinstance(value, np.floating) and value.dtype.itemsize <= 8:
         return float(value)
     if isinstance(value, (set, frozenset)):
-        raise TypeError(
+        raise WireTypeError(
             f"a {type(value).__name__} cannot cross the wire, since its order is not stable: send a list"
         )
     if isinstance(value, tuple):
         return list(value)
     if isinstance(value, os.PathLike):
         return os.fspath(value)
-    raise TypeError(f"{type(value).__name__} cannot cross the wire")
+    raise WireTypeError(f"{type(value).__name__} cannot cross the wire")

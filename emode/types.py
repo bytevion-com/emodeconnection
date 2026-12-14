@@ -38,7 +38,7 @@ def serialize(data: Any, *, ndarray: bool) -> Any:
     dtype and shape, a complex array and a size-1 axis included. Without it an array
     goes as the list of its squeezed values, which an EMode older than 1.0.8 reads.
     The caller always says which, since it depends on the EMode at the other end.
-    A value the wire cannot carry raises `TypeError`.
+    A value the wire cannot carry raises `WireTypeError`.
     """
     if isinstance(data, dict):
         for key, value in data.items():
@@ -773,6 +773,21 @@ class EModeError(Exception):
             d[f] = getattr(self, f, None)
 
         return d
+
+@register_type
+class WireTypeError(EModeError, TypeError):
+    """A value the wire cannot carry (`codec.encode_value`).
+
+    An `EModeError`, so the solver sends it back instead of dropping the reply,
+    and a `TypeError`, as `json.dumps` raises for a value it cannot encode.
+    """
+
+    def __init__(self, msg: str):
+        super().__init__(msg)
+        self.msg = msg
+
+    def __str__(self):
+        return f"WireTypeError: {self.msg}"
 
 @register_type
 class ArgumentError(EModeError):

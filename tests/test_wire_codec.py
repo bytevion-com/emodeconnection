@@ -18,7 +18,7 @@ import pytest
 
 from emode import codec, compat
 from emode.emodeclient import obj_hook
-from emode.types import EModeError, serialize
+from emode.types import EModeError, WireTypeError, serialize
 
 
 def _round_trip(value: Any, *, ndarray: bool = True) -> Any:
@@ -103,6 +103,16 @@ def test_a_value_the_wire_cannot_carry_raises_and_is_never_sent_as_none(value: A
         codec.encode_value(value, ndarray=True)
     with pytest.raises(TypeError):
         json.dumps(serialize({"x": value}, ndarray=True))
+
+
+@pytest.mark.parametrize("value", [{1, 2}, object()], ids=["set", "object"])
+def test_a_value_the_wire_cannot_carry_is_an_emode_error(value: Any) -> None:
+    # The solver answers only an `EModeError`, so a reply it cannot encode
+    # still reaches the user as an error they can read.
+    with pytest.raises(WireTypeError):
+        codec.encode_value(value, ndarray=True)
+    with pytest.raises(EModeError):
+        codec.encode_value(value, ndarray=True)
 
 
 @pytest.mark.skipif(np.dtype(np.longdouble).itemsize <= 8, reason="long double is float64 here")

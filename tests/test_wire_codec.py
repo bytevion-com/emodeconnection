@@ -279,10 +279,13 @@ def test_an_object_array_from_an_older_emode_reads_as_none_and_says_to_update(
     assert "update EMode" in caplog.records[0].getMessage()
 
 
-def test_serialize_leaves_the_callers_nested_dicts_unchanged() -> None:
-    options = {"n": np.int64(3), "inner": {"x": np.float32(0.5), "path": [np.int8(1)]}}
-    sent = serialize({"function": "EM_f", "options": options}, ndarray=True)
-    assert sent["options"] == {"n": 3, "inner": {"x": 0.5, "path": [1]}}
-    assert type(options["n"]) is np.int64
-    assert type(options["inner"]["x"]) is np.float32
-    assert type(options["inner"]["path"][0]) is np.int8
+# The caller's own data (emode-photonix/emode#2086)
+
+
+def test_serialize_leaves_the_callers_nested_dict_as_it_was() -> None:
+    w, arr = np.float64(0.5), np.arange(2)
+    user = {"opts": {"w": w, "arr": arr}}
+    inner = user["opts"]
+    serialize(user, ndarray=False)
+    assert user["opts"] is inner
+    assert inner["w"] is w and inner["arr"] is arr

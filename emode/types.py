@@ -51,10 +51,10 @@ def serialize(data: Any, *, ndarray: bool) -> Any:
     dtype and shape, a complex array and a size-1 axis included. Without it an array
     goes as the list of its squeezed values, which an EMode older than 1.0.8 reads.
     The caller always says which, since it depends on the EMode at the other end.
-    A value the wire cannot carry raises `WireTypeError`.
+    A value the wire cannot carry raises `WireTypeError`. The result is new, and
+    `data` itself is left as it was, its nested dicts included.
     """
     if isinstance(data, dict):
-        # a new dict: the caller's own, an options argument say, keeps its values
         return {key: serialize(value, ndarray=ndarray) for key, value in data.items()}
     elif isinstance(data, list):
         return [serialize(item, ndarray=ndarray) for item in data]

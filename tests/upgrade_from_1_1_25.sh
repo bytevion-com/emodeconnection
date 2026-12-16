@@ -1,7 +1,7 @@
 #!/bin/sh
 # Upgrade a real emodeconnection 1.1.25 install to this checkout's emode and shim,
 # and check that emode-install and emode-mcp survive (emode-photonix/emode#2124) and that
-# python -m emodeconnection runs (emode-photonix/emode#2123).
+# python -m emodeconnection says to run emode (emode-photonix/emode#2123).
 #
 # 1.1.25 is the last release in which the emodeconnection distribution was the whole
 # client, and its RECORD lists both console scripts. pip installs emode (which writes
@@ -43,10 +43,12 @@ check() {
   # Captured first: in a pipeline only grep's status counts, so a crash would pass.
   schemas=$("$venv/bin/emode-mcp" --schemas)
   printf '%s\n' "$schemas" | grep emode_open > /dev/null
-  # the installed shim runs with python -m (emode-photonix/emode#2123)
-  "$venv/bin/python" -m emodeconnection --help | grep login > /dev/null
-  schemas=$("$venv/bin/python" -m emodeconnection.mcp --schemas)
-  printf '%s\n' "$schemas" | grep emode_open > /dev/null
+  # python -m under the old name fails and says what to run (emode-photonix/emode#2123)
+  if message=$("$venv/bin/python" -m emodeconnection 2>&1); then
+    echo "FAIL ($2): python -m emodeconnection did not fail" >&2
+    exit 1
+  fi
+  printf '%s\n' "$message" | grep 'Run "python -m emode" instead' > /dev/null
   # emodeconnection is now the shim over emode, not 1.1.25's own package
   "$venv/bin/python" -W ignore -c "
 import emode, emodeconnection

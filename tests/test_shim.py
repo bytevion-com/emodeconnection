@@ -8,7 +8,6 @@ name changed. The wire types must not care which name imported them.
 from __future__ import annotations
 
 import importlib
-import json
 import os
 import pickle
 import pkgutil
@@ -32,18 +31,6 @@ def _python(code: str) -> subprocess.CompletedProcess[str]:
         capture_output=True,
         text=True,
         env={**os.environ, "PYTHONPATH": env_path},
-        timeout=120,
-    )
-
-
-def _python_m(*args: str) -> subprocess.CompletedProcess[str]:
-    """Run ``python -m`` in a clean interpreter that finds this checkout's packages first."""
-    env_path = f"{_SHIM_SRC}{os.pathsep}{ROOT}"
-    return subprocess.run(
-        [sys.executable, "-m", *args],
-        capture_output=True,
-        text=True,
-        env={**os.environ, "PYTHONPATH": env_path, "EMODE_HEADLESS": "1"},
         timeout=120,
     )
 
@@ -256,44 +243,33 @@ def test_the_extension_entry_point_runs_the_emode_package():
     assert "from emode.mcp import main" in text
 
 
-# `python -m` runs a module's code again as __main__, so it needs a loader with get_code.
-# The finder's alias loader has none, because it hands over a module that already ran
-# (emode-photonix/emode#2123).
-
-
-def test_python_m_emodeconnection_is_the_emode_command_line():
-    old = _python_m("emodeconnection", "--help")
-    assert old.returncode == 0, old.stderr
-    assert "login" in old.stdout
-    assert old.stdout == _python_m("emode", "--help").stdout
-
-
-def test_python_m_emodeconnection_passes_on_the_exit_code():
-    result = _python_m("emodeconnection", "not-a-command")
-    assert result.returncode == 2, result.stderr
-    assert "invalid choice" in result.stderr
-    assert "Traceback" not in result.stderr
-
-
-def test_python_m_emodeconnection_mcp_runs_the_server_once():
-    result = _python_m("emodeconnection.mcp", "--schemas")
-    assert result.returncode == 0, result.stderr
-    # One JSON document: a second run would append another and fail to parse.
-    tools = json.loads(result.stdout)
-    assert "emode_open" in {tool["name"] for tool in tools}
-
-
-def test_looking_up_a_main_module_does_not_run_it():
-    result = _python(
-        "import importlib.util, sys\n"
-        'sys.argv = ["emode-mcp", "--help"]\n'
-        'spec = importlib.util.find_spec("emodeconnection.mcp.__main__")\n'
-        "assert spec is not None\n"
+@pytest.mark.parametrize(
+    ("args", "new_command"),
+    [
+        (["emodeconnection"], "python -m emode"),
+        (["emodeconnection", "login"], "python -m emode"),
+        (["emodeconnection.installer", "--help"], "python -m emode.installer"),
+        # --schemas prints to stdout, so an empty stdout also shows that the server never ran.
+        (["emodeconnection.mcp", "--schemas"], "python -m emode.mcp"),
+    ],
+)
+def test_python_m_under_the_old_name_points_to_emode(args: list[str], new_command: str):
+    """python -m emodeconnection says what to run instead (emode-photonix/emode#2123)."""
+    env_path = f"{_SHIM_SRC}{os.pathsep}{ROOT}"
+    result = subprocess.run(
+        [sys.executable, "-m", *args],
+        capture_output=True,
+        text=True,
+        env={**os.environ, "PYTHONPATH": env_path, "EMODE_HEADLESS": "1"},
+        timeout=120,
     )
-    assert result.returncode == 0, result.stderr
+    assert result.returncode == 1
+    assert f'is now called emode. Run "{new_command}" instead' in result.stderr
+    assert "Traceback" not in result.stderr
     assert result.stdout == ""
 
 
-def test_a_missing_submodule_is_reported_under_the_name_that_was_imported():
-    with pytest.raises(ModuleNotFoundError, match=r"No module named 'emodeconnection\.nope'"):
-        importlib.import_module("emodeconnection.nope")
+def test_the_main_module_still_imports_under_the_old_name():
+    import emode.__main__
+
+    assert importlib.import_module("emodeconnection.__main__") is emode.__main__

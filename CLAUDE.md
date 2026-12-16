@@ -106,8 +106,9 @@ the EMode installer's binary has that name. `packaging/emodeconnection` is a sec
 distribution, the old name: it depends on `emode`, re-exports it, and warns once on import.
 Its `__init__` installs a meta path finder that resolves `emodeconnection.<name>` to the very
 module `emode.<name>` (and `emodeconnection.emodeconnection` to `emode.emode`), so wire-type
-tags, the registry and pickles are the same under both names. The finder skips `__main__` modules,
-so `python -m emodeconnection` runs the shim's own `__main__.py`, which calls `emode`'s. A class lives in `emode.*` only.
+tags, the registry and pickles are the same under both names. A class lives in `emode.*` only.
+Only imports are forwarded: `python -m emodeconnection` exits with an error that names the
+`python -m emode` command to run instead.
 The socket greeting still starts with `emodeconnection/` because released EMode versions read
 the client version after that prefix.
 

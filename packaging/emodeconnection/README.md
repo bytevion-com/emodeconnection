@@ -19,5 +19,6 @@ em = emode.EMode()
 `import emodeconnection` and `import emodeconnection.types` (or any other
 submodule) give the same modules as `emode` and `emode.types`. The commands
 `emode-install` and `emode-mcp` come from the `emode` distribution.
+`python -m emodeconnection` no longer runs. Use `python -m emode`.
 
 The source lives at <https://github.com/emode-photonix/emodeconnection>.

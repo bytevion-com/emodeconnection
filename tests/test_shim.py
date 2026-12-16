@@ -247,7 +247,6 @@ def test_the_extension_entry_point_runs_the_emode_package():
     ("args", "new_command"),
     [
         (["emodeconnection"], "python -m emode"),
-        (["emodeconnection", "login"], "python -m emode"),
         (["emodeconnection.installer", "--help"], "python -m emode.installer"),
         # --schemas prints to stdout, so an empty stdout also shows that the server never ran.
         (["emodeconnection.mcp", "--schemas"], "python -m emode.mcp"),

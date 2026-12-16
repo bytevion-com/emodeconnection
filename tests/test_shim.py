@@ -241,3 +241,34 @@ def test_the_mcp_server_lists_its_tools_from_either_name():
 def test_the_extension_entry_point_runs_the_emode_package():
     text = (ROOT / "packaging" / "mcpb" / "server" / "main.py").read_text()
     assert "from emode.mcp import main" in text
+
+
+@pytest.mark.parametrize(
+    ("args", "new_command"),
+    [
+        (["emodeconnection"], "python -m emode"),
+        (["emodeconnection.installer", "--help"], "python -m emode.installer"),
+        # --schemas prints to stdout, so an empty stdout also shows that the server never ran.
+        (["emodeconnection.mcp", "--schemas"], "python -m emode.mcp"),
+    ],
+)
+def test_python_m_under_the_old_name_points_to_emode(args: list[str], new_command: str):
+    """python -m emodeconnection says what to run instead (emode-photonix/emode#2123)."""
+    env_path = f"{_SHIM_SRC}{os.pathsep}{ROOT}"
+    result = subprocess.run(
+        [sys.executable, "-m", *args],
+        capture_output=True,
+        text=True,
+        env={**os.environ, "PYTHONPATH": env_path, "EMODE_HEADLESS": "1"},
+        timeout=120,
+    )
+    assert result.returncode == 1
+    assert f'is now called emode. Run "{new_command}" instead' in result.stderr
+    assert "Traceback" not in result.stderr
+    assert result.stdout == ""
+
+
+def test_the_main_module_still_imports_under_the_old_name():
+    import emode.__main__
+
+    assert importlib.import_module("emodeconnection.__main__") is emode.__main__

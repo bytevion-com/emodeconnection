@@ -19,6 +19,7 @@ import importlib.machinery
 import sys
 import warnings
 from types import ModuleType
+from typing import NoReturn
 
 import emode as _emode
 from emode import *  # noqa: F401, F403
@@ -40,17 +41,25 @@ _RENAMED = {"emodeconnection": "emode"}
 class _Alias(importlib.abc.Loader):
     """Hands the import system the emode module itself, so both names are one module."""
 
-    def __init__(self, module: ModuleType) -> None:
-        self._module = module
-        self._spec = module.__spec__
+    def __init__(self, name: str) -> None:
+        self._name = name
 
     def create_module(self, spec: importlib.machinery.ModuleSpec) -> ModuleType:
-        return self._module
+        module = importlib.import_module(self._name)
+        self._spec = module.__spec__
+        return module
 
     def exec_module(self, module: ModuleType) -> None:
         # The import system stamps the alias spec on the module it was handed. Put the real
         # spec back, so the module still says it is emode.<name> (reload, relative imports).
         module.__spec__ = self._spec
+
+    def get_code(self, fullname: str) -> NoReturn:
+        """Refuse ``python -m``, which asks for the code and prints this message."""
+        command = self._name.removesuffix(".__main__")
+        raise ImportError(
+            f'The emodeconnection package is now called emode. Run "python -m {command}" instead'
+        )
 
 
 class _AliasFinder(importlib.abc.MetaPathFinder):
@@ -66,15 +75,19 @@ class _AliasFinder(importlib.abc.MetaPathFinder):
             return None
         parts = fullname.split(".")[1:]
         parts[0] = _RENAMED.get(parts[0], parts[0])
+        name = ".".join(["emode", *parts])
+        if parts[-1] == "__main__":
+            # Not imported here: python -m looks it up, and emode.mcp's starts the server.
+            return importlib.machinery.ModuleSpec(fullname, _Alias(name))
         try:
-            module = importlib.import_module(".".join(["emode", *parts]))
+            module = importlib.import_module(name)
         except ModuleNotFoundError as err:
             if err.name and err.name.startswith("emode"):
                 return None
             raise
         is_package = hasattr(module, "__path__")
         spec = importlib.machinery.ModuleSpec(
-            fullname, _Alias(module), is_package=is_package
+            fullname, _Alias(name), is_package=is_package
         )
         return spec
 

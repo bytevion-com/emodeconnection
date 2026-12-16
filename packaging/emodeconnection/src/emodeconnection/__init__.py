@@ -54,7 +54,11 @@ class _Alias(importlib.abc.Loader):
 
 
 class _AliasFinder(importlib.abc.MetaPathFinder):
-    """Resolves ``emodeconnection.<name>`` to ``emode.<name>``, for any module at any depth."""
+    """Resolves ``emodeconnection.<name>`` to ``emode.<name>``, for any module at any depth.
+
+    A ``__main__`` module is left to Python's file finder. ``python -m`` runs its code again,
+    which needs a loader that has the code, and importing it here would already run it.
+    """
 
     def find_spec(
         self,
@@ -65,6 +69,8 @@ class _AliasFinder(importlib.abc.MetaPathFinder):
         if not fullname.startswith("emodeconnection."):
             return None
         parts = fullname.split(".")[1:]
+        if parts[-1] == "__main__":
+            return None
         parts[0] = _RENAMED.get(parts[0], parts[0])
         try:
             module = importlib.import_module(".".join(["emode", *parts]))
@@ -80,8 +86,7 @@ class _AliasFinder(importlib.abc.MetaPathFinder):
 
 
 # Imports of emodeconnection.<name> (a submodule, however deep) resolve through the finder.
-# The empty __path__ makes emodeconnection a package whose submodules only the finder supplies.
-__path__: list[str] = []
+# It comes first, so the files in this folder are never searched for them, except __main__.py.
 if not any(isinstance(finder, _AliasFinder) for finder in sys.meta_path):
     sys.meta_path.insert(0, _AliasFinder())
 

@@ -154,12 +154,13 @@ def test_a_pickle_written_under_the_old_name_loads():
     import emode
     import emode.types
 
-    data = pickle.dumps(emode.types.EModeError("boom"), protocol=0)
+    material = emode.types.MaterialProperties(n=1.5)
+    data = pickle.dumps(material, protocol=0)
     assert b"emode.types" in data
     old = data.replace(b"emode.types", b"emodeconnection.types")
     loaded = pickle.loads(old)  # noqa: S301
-    assert type(loaded) is emode.types.EModeError
-    assert str(loaded) == "boom"
+    assert type(loaded) is emode.types.MaterialProperties
+    assert loaded == material
 
 
 def test_a_pickle_written_under_the_new_name_round_trips():

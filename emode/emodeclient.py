@@ -5,6 +5,7 @@ import base64
 import numpy as np
 import time
 import os
+import warnings
 import sys
 import platform
 from typing import Any, Optional, Union
@@ -23,8 +24,17 @@ PROTOCOL_VERSION = 1
 def obj_hook(dct: dict) -> Any:
     if "__ndarray__" in dct:
         if dct.get("dtype") == "object":
-            # An EMode before the shared codec encoded an object array's
-            # pointers, which mean nothing here.
+            # An EMode before 1.0.9 encoded an object array's pointers, which
+            # mean nothing here. None keeps the rest of the reply, and the
+            # warning says why this value is missing. Python's default filter
+            # shows it once, however many such arrays arrive. The default
+            # stacklevel names this line: the caller one level up is `json`'s
+            # decoder, which would tell the user nothing.
+            warnings.warn(
+                "EMode sent an array of objects in a form this client cannot read "
+                "(EMode before 1.0.9 sends it that way), so it reads as None. "
+                "Update EMode to get it."
+            )
             return None
         return decode_ndarray(dct)
     return dct

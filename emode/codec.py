@@ -26,6 +26,8 @@ from typing import Any
 
 import numpy as np
 
+from .errors import EModeError, WireTypeError
+
 
 # the dtype kinds `__ndarray__` carries: bool, signed and unsigned int, float, complex
 NDARRAY_KINDS = "biufc"
@@ -58,8 +60,6 @@ def decode_ndarray(encoded: dict[str, Any]) -> np.ndarray | np.generic:
     Raises `EModeError` when the wire does not carry the dtype (`carried`), the shape is not a list
     of non-negative ints, or the data does not fill the shape exactly.
     """
-    from .types import EModeError  # types imports this module
-
     try:
         dtype = np.dtype(encoded["dtype"])
     except (KeyError, TypeError) as e:
@@ -114,8 +114,6 @@ def encode_value(value: Any, *, ndarray: bool) -> Any:
 
     Raises `WireTypeError` naming the type of a value the wire cannot carry.
     """
-    from .types import WireTypeError  # types imports this module
-
     if ndarray_form(value):
         array = np.asarray(value)
         if not carried(array.dtype):

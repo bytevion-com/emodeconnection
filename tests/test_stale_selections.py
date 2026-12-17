@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import http.client
 import json
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 import pytest
 
@@ -50,19 +50,19 @@ PROFILE_XY = {
 }
 
 
-def _server(arguments: Dict[str, Any]) -> Tuple[UIServer, List[Dict[str, Any]]]:
+def _server(arguments: dict[str, Any]) -> tuple[UIServer, list[dict[str, Any]]]:
     registry = ViewRegistry()
     registry.add(zx_view(), dict(arguments), PlotOptions(), (1200, 750))
-    fetched: List[Dict[str, Any]] = []
+    fetched: list[dict[str, Any]] = []
 
-    def fetch(view: Any, args: Dict[str, Any], pixels: Tuple[int, int]) -> Any:
+    def fetch(view: Any, args: dict[str, Any], pixels: tuple[int, int]) -> Any:
         fetched.append(dict(args))
         return zx_view()
 
     return UIServer(registry, fetch).start(), fetched
 
 
-def _sent(controls: Dict[str, Any], arguments: Dict[str, Any] = ARGUMENTS) -> Optional[Dict[str, Any]]:
+def _sent(controls: dict[str, Any], arguments: dict[str, Any] = ARGUMENTS) -> dict[str, Any] | None:
     """What EMode is asked for when the tab posts `controls` to the plot, None when nothing is."""
     server, fetched = _server(arguments)
     try:
@@ -90,6 +90,12 @@ def test_a_port_change_clears_the_mode() -> None:
     sent = _sent({"port": "right"})
     assert sent["port"] == "right" and sent.get("mode") is None
     assert sent["component"] == "Outline"
+
+
+def test_a_wavelength_change_clears_the_mode() -> None:
+    sent = _sent({"wavelength": 1.31})
+    assert sent["wavelength"] == 1.31 and sent.get("mode") is None
+    assert sent["component"] == "Outline" and sent["port"] == "left"
 
 
 def test_a_data_change_clears_the_part() -> None:
@@ -122,6 +128,13 @@ def test_a_z_plane_from_a_profiles_plot_draws_the_device() -> None:
     assert sent["plane"] == "z-x"
     for name in ("profile", "mode", "component", "plot_function"):
         assert sent.get(name) is None, name
+
+
+def test_a_z_plane_from_the_devices_plot_keeps_the_mode() -> None:
+    """A profile that held no value changes nothing when it goes, so the mode it would decide stays."""
+    sent = _sent({"plane": "z-y"})
+    assert sent["plane"] == "z-y" and sent.get("profile") is None
+    assert sent["mode"] == "1, TM" and sent["port"] == "left"
 
 
 def test_moving_the_x_y_plots_z_clears_its_slice_position() -> None:

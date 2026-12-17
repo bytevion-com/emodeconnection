@@ -168,7 +168,7 @@ def test_choosing_eme_on_a_mode_plot_draws_the_device_x_y_plane():
     assert fetched[-1].get("slice_position") is None
 
 
-def test_no_profile_choice_sends_a_slice_position():
+def test_no_profile_choice_names_a_slice_position():
     # the static form of the rule, for the platforms without osascript
     from pathlib import Path
 

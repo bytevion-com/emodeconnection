@@ -43,7 +43,8 @@ import time
 from dataclasses import fields, replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Set, Tuple
+from collections.abc import Iterable, Mapping
+from typing import Any, Callable, Dict, List, Optional, Tuple
 from urllib.parse import parse_qs, urlsplit
 
 from .. import colormaps
@@ -71,7 +72,7 @@ HEARTBEAT_TIMEOUT = 5.0
 #: sent again with it: the Data choices follow the plane and the profile, the modes
 #: the port, the wavelength and the profile, the parts the data. A position belongs
 #: to the plane or the profile it was chosen on.
-DEPENDENT_SELECTIONS: Dict[str, Tuple[str, ...]] = {
+DEPENDENT_SELECTIONS: Mapping[str, tuple[str, ...]] = {
     "plane": ("component", "plot_function", "slice_position"),
     "port": ("mode",),
     "wavelength": ("mode",),
@@ -81,14 +82,14 @@ DEPENDENT_SELECTIONS: Dict[str, Tuple[str, ...]] = {
 
 #: What a change also decides when the plot is then on a z panel: a z panel draws
 #: the device, so a plane change leaves a profile's x-y plot for the device.
-Z_PANEL_DEPENDENT_SELECTIONS: Dict[str, Tuple[str, ...]] = {"plane": ("profile",)}
+Z_PANEL_DEPENDENT_SELECTIONS: Mapping[str, tuple[str, ...]] = {"plane": ("profile",)}
 
 #: What a change also decides when the plot is then on the x-y plane: its z is
 #: `z_position`, which a `slice_position` from before would override.
-X_Y_DEPENDENT_SELECTIONS: Dict[str, Tuple[str, ...]] = {"z_position": ("slice_position",)}
+X_Y_DEPENDENT_SELECTIONS: Mapping[str, tuple[str, ...]] = {"z_position": ("slice_position",)}
 
 
-def stale_selections(changed: Iterable[str], arguments: Mapping[str, Any], given: Iterable[str]) -> Set[str]:
+def stale_selections(changed: Iterable[str], arguments: Mapping[str, Any], given: Iterable[str]) -> set[str]:
     """The selections a change of the `changed` arguments leaves stale.
 
     `arguments` are the plot's arguments with the change applied, and `given` the
@@ -98,7 +99,7 @@ def stale_selections(changed: Iterable[str], arguments: Mapping[str, Any], given
     on_x_y = arguments.get("plane") == "x-y"
     plane_table = X_Y_DEPENDENT_SELECTIONS if on_x_y else Z_PANEL_DEPENDENT_SELECTIONS
     kept = set(given)
-    stale: Set[str] = set()
+    stale: set[str] = set()
     todo = list(changed)
     while todo:
         menu = todo.pop()

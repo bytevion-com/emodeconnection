@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import base64
 import json
+import warnings
 from decimal import Decimal
 from typing import Any
 
@@ -263,20 +264,23 @@ def test_a_malformed_array_in_a_reply_is_an_emode_error() -> None:
         json.loads(wire, object_hook=obj_hook)
 
 
-def test_an_object_array_from_an_older_emode_reads_as_none_and_says_to_update(
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    # An EMode before this codec encoded an object array's pointers, which mean
+def test_an_object_array_from_an_older_emode_reads_as_none_and_says_to_update() -> None:
+    # An EMode before 1.0.9 encoded an object array's pointers, which mean
     # nothing here. The value still reads as None, so the rest of the reply is
-    # kept, but the user is told why and what to do (#248).
+    # kept, but the user is told why and what to do (#248). A reply with several
+    # such arrays warns once, under Python's default warning filter.
     old = {"__ndarray__": "AAAA", "dtype": "object", "shape": [1]}
-    wire = json.dumps({"old": old, "new": codec.encode_ndarray(np.arange(3.0))})
-    with caplog.at_level("WARNING", logger="emode.emodeclient"):
+    wire = json.dumps(
+        {"old": old, "older": old, "new": codec.encode_ndarray(np.arange(3.0))}
+    )
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("default")
         reply = json.loads(wire, object_hook=obj_hook)
-    assert reply["old"] is None
+    assert reply["old"] is None and reply["older"] is None
     np.testing.assert_array_equal(reply["new"], [0.0, 1.0, 2.0])
-    assert len(caplog.records) == 1
-    assert "update EMode" in caplog.records[0].getMessage()
+    assert len(caught) == 1
+    message = str(caught[0].message)
+    assert "1.0.9" in message and "Update EMode" in message
 
 
 # The caller's own data (emode-photonix/emode#2086)

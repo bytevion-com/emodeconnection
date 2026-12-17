@@ -25,7 +25,6 @@ import math
 import numpy as np
 from pydantic.fields import FieldInfo
 
-from . import errors
 from .codec import encode_value
 # Re-exported: callers and EMode import these from here.
 from .errors import (  # noqa: F401
@@ -39,7 +38,12 @@ from .errors import (  # noqa: F401
     NotImplementedError,
     ShapeError,
     WireTypeError,
+    get_type,
+    register_type,
 )
+# The registry is defined in `errors` so each error registers itself where it is
+# defined. Every other wire type registers into the same dict from here.
+from .errors import _TYPE_REGISTRY
 
 logger = getLogger(__name__)
 
@@ -227,37 +231,6 @@ class TaggedModel(BaseModel):
         if _allows_none(field_type):
             return None  # safe to coerce
         return v  # leave `nan` as-is
-
-T = TypeVar("T")
-
-_TYPE_REGISTRY = {}
-
-def register_type(cls: Type[T]) -> Type[T]:
-    """Class decorator to register a wire type by class name."""
-    name = cls.__name__
-    if name in _TYPE_REGISTRY:
-        raise ValueError(f"{name} already registered")
-    _TYPE_REGISTRY[name] = cls
-    return cls
-
-# The errors live in `errors`, below `codec`, and are wire types all the same.
-# A pickle names a class by its module, so each still says `emode.types`, where
-# it was defined until #253, and a pickle stays loadable by an older client.
-# `errors.__all__` is the one list of them, so a new error is registered by
-# being defined there.
-for _name in errors.__all__:
-    _moved = getattr(errors, _name)
-    if isinstance(_moved, type) and issubclass(_moved, EModeError):
-        register_type(_moved)
-    _moved.__module__ = __name__
-del _name, _moved
-
-def get_type(name: str) -> Type:
-    try:
-        return _TYPE_REGISTRY[name]
-    except KeyError:
-        raise KeyError(f"Unknown exception type: {name}")
-
 
 TensorType = Union[float, list[float], list[list[float]]]
 DTensorType = Union[list[list[float]]]

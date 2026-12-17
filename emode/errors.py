@@ -1,8 +1,9 @@
-"""The exceptions EMode raises to the user, and the license type a `LicenseError` names.
+"""The exceptions EMode raises to the user, the license type a `LicenseError` names,
+and the wire-type registry.
 
 This module imports nothing from the client, so `codec`, the bottom layer of
-the wire, can import it at module level.
-`types` re-exports each name and registers each class as a wire type, so
+the wire, can import it at module level. The registry lives here so each error
+registers itself where it is defined. `types` re-exports every name, so
 `emode.types.EModeError` is the same class as `emode.errors.EModeError`, and a
 reply rebuilds an error by its `__data_type__` tag as before.
 """
@@ -10,7 +11,7 @@ reply rebuilds an error by its `__data_type__` tag as before.
 from __future__ import annotations
 
 from enum import Enum
-from typing import Any
+from typing import Any, TypeVar
 
 __all__ = [
     "ArgumentError",
@@ -23,7 +24,35 @@ __all__ = [
     "NotImplementedError",
     "ShapeError",
     "WireTypeError",
+    "get_type",
+    "register_type",
 ]
+
+T = TypeVar("T", bound=type)
+
+_TYPE_REGISTRY: dict[str, type] = {}
+
+
+def register_type(cls: T) -> T:
+    """Class decorator to register a wire type by class name.
+
+    A class defined again under the same module and name (a module reloaded with
+    `importlib.reload`) replaces the old one. Any other class with a registered
+    name raises `ValueError`, since the wire tag would be ambiguous.
+    """
+    name = cls.__name__
+    old = _TYPE_REGISTRY.get(name)
+    if old is not None and (old.__module__, old.__qualname__) != (cls.__module__, cls.__qualname__):
+        raise ValueError(f"{name} already registered")
+    _TYPE_REGISTRY[name] = cls
+    return cls
+
+
+def get_type(name: str) -> type:
+    try:
+        return _TYPE_REGISTRY[name]
+    except KeyError:
+        raise KeyError(f"Unknown exception type: {name}")
 
 
 class LicenseType(Enum):
@@ -34,19 +63,19 @@ class LicenseType(Enum):
     # it to a demo account whichever type was asked for.
     demo = "demo"
 
-    def to_dict(self):
+    def to_dict(self) -> dict[str, str]:
         return {"__type__": "LicenseType", "value": self.value}
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.value
 
     @classmethod
     def coerce(cls, value: Any) -> LicenseType | None:
         """A LicenseType from whichever form of one turned up.
 
-        The server holds live members; the wire carries `to_dict()`'s
+        The server holds live members. The wire carries `to_dict()`'s
         `{"__type__": "LicenseType", "value": ...}`, and `reconstruct` does not
-        rebuild it -- it only knows the `__data_type__` tag -- so the client
+        rebuild it (it only knows the `__data_type__` tag), so the client
         side sees that dict. Normalizing at the one place a license type
         enters means holders have a single declared type to reason about
         rather than three: `LicenseError.__str__` had a branch for each and
@@ -62,8 +91,9 @@ class LicenseType(Enum):
             return None
 
 
+@register_type
 class EModeError(Exception):
-    def __init__(self, msg: str = '', *args, **kwargs):
+    def __init__(self, msg: str = '', *args: Any, **kwargs: Any) -> None:
         super().__init__(msg, *args, **kwargs)
         self._custom_fields = []
         self.msg = msg
@@ -82,6 +112,7 @@ class EModeError(Exception):
 
         return d
 
+@register_type
 class WireTypeError(EModeError, TypeError):
     """A value the wire cannot carry (`codec.encode_value`).
 
@@ -96,6 +127,7 @@ class WireTypeError(EModeError, TypeError):
     def __str__(self):
         return f"WireTypeError: {self.msg}"
 
+@register_type
 class ArgumentError(EModeError):
     def __init__(self, msg: str, function: str | None, argument: str | None):
         super().__init__(msg)
@@ -106,6 +138,7 @@ class ArgumentError(EModeError):
     def __str__(self):
         return f'ArgumentError: the argument: ({self.argument}) to function: ({self.function}) had error: "{self.msg}"'
 
+@register_type
 class EPHKeyError(EModeError):
     def __init__(self, msg: str, filename: str, key: str):
         super().__init__(msg)
@@ -116,6 +149,7 @@ class EPHKeyError(EModeError):
     def __str__(self):
         return f'EPHKeyError: the key: ({self.key}) doesn\'t exist in the file: ({self.filename}), "{self.msg}"'
 
+@register_type
 class FileError(EModeError):
     def __init__(self, msg: str, filename: str):
         super().__init__(msg)
@@ -125,6 +159,7 @@ class FileError(EModeError):
     def __str__(self):
         return f'FileError: the file: "{self.filename}" had error: "{self.msg}"'
 
+@register_type
 class LicenseError(EModeError):
     """A license or sign-in refusal.
 
@@ -136,8 +171,8 @@ class LicenseError(EModeError):
 
     def __init__(self, msg: str, license_type: Any, code: str | None = None):
         # Coerced here, so `self.license_type` is a LicenseType (or None) no
-        # matter which side built this error -- the server passes a live
-        # member, `reconstruct` passes the wire dict.
+        # matter which side built this error. The server passes a live
+        # member, and `reconstruct` passes the wire dict.
         license_type = LicenseType.coerce(license_type)
         super().__init__(msg, license_type)
         self.msg = msg
@@ -156,6 +191,7 @@ class LicenseError(EModeError):
             emLicense = 'EMode2D'
         return f'LicenseError: current license: "{emLicense}", error msg: "{self.msg}"'
 
+@register_type
 class ShapeError(EModeError):
     def __init__(self, msg: str, shape_name: str):
         super().__init__(msg)
@@ -165,6 +201,7 @@ class ShapeError(EModeError):
     def __str__(self):
         return f'ShapeError: error: "{self.msg}" with shape: {self.shape_name}'
 
+@register_type
 class NameError(EModeError):
     def __init__(self, msg: str, type: str, name: str):
         super().__init__(msg)
@@ -175,6 +212,7 @@ class NameError(EModeError):
     def __str__(self):
         return f'NameError: error: "{self.msg}" for type: {self.type} and name: {self.name}'
 
+@register_type
 class NotImplementedError(EModeError):
     def __init__(self, msg: str):
         super().__init__(msg)

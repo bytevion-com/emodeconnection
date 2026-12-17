@@ -183,12 +183,17 @@ checkout. Add a solver release's record there when it ships.
 - **`emode.py`** — the `EMode` class the user talks to; wraps every `EM_*` call.
 - **`emodeclient.py`** — socket transport, `recv`, `obj_hook`, `reconstruct`.
 - **`codec.py`** — the one definition of what crosses the wire, which the solver imports too: NumPy scalars, complex values and `__ndarray__` arrays. A value the wire cannot carry (a set included, whose order is not stable) raises `WireTypeError`, an `EModeError` that is also a `TypeError`, and a malformed array raises `EModeError`.
+- **`errors.py`** — the user-facing exception hierarchy (`EModeError`, `ArgumentError`,
+  `ShapeError`, `FileError`, `LicenseError`, `EPHKeyError`, `NameError`, `NotImplementedError`,
+  `WireTypeError`), `LicenseType`, and the wire-type registry (`register_type`, `get_type`).
+  It imports nothing from the client, so `codec` can import it. `types` re-exports every
+  name, so `emode.types.EModeError` is the same class. All EMode errors reach the user as
+  one of these.
 - **`compat.py`** — the first EMode release that reads each wire type and field added
   after 1.0.6, and the check that refuses a call an older EMode cannot read.
-- **`types.py`** — `@register_type`, `__data_type__`, `wire_dump` and `from_wire`, the key-preserving result
+- **`types.py`** — `__data_type__`, `wire_dump` and `from_wire`, `reconstruct`, the key-preserving result
   mappings (`WavelengthDict` keyed by wavelength, `Confinement` keyed by shape and mode
-  index, `ModeDict` keyed by mode index), and the user-facing exception hierarchy (`EModeError`, `ArgumentError`, `ShapeError`, `FileError`, `LicenseError`,
-  `EPHKeyError`, `NameError`, `WireTypeError`). All EMode errors reach the user as one of these.
+  index, `ModeDict` keyed by mode index), and re-exports of everything in `errors.py`.
 - **`port.py`** — `Port`, `Bounds`, `JunctionOverride`, `make_angled_facet_port`.
 - **`nonlinear.py`** — chi(2) process wire types (`SHGProcess`, `SFGProcess`,
   `DFGProcess`) and their solver settings.
@@ -215,7 +220,7 @@ checkout. Add a solver release's record there when it ships.
 - Wire types are **pydantic v2** models. Prefer `ConfigDict(frozen=True)` for anything
   used as a spec or a key — `Port` is frozen, and callers rely on that.
 - Modern built-in type syntax (`x: int | None`, `list[str]`), never `typing.Optional`.
-- Raise the `types.py` exceptions for anything the user should see; let internal errors
+- Raise the `errors.py` exceptions for anything the user should see; let internal errors
   propagate untouched.
 - Keep docstrings proportional: a full one where the behavior is not obvious from the
   name, nothing at all on a trivial accessor.
